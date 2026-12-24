@@ -1,0 +1,39 @@
+name: Snapshot
+on:
+  schedule:
+    - cron: "50 14 * * *"
+      timezone: "Europe/Vienna"
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: snapshot
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.txt && playwright install --with-deps chromium
+      - run: python snapshot.py
+      - name: Daten speichern
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/daten.json
+          git diff --cached --quiet || git commit -m "Snapshot"
+          git pull --rebase
+          git push
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: docs
+      - id: pages
+        uses: actions/deploy-pages@v5

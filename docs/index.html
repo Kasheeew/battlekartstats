@@ -1,0 +1,74 @@
+<!doctype html><html lang="de"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BattleKart Wien – Auslastung</title>
+<style>
+:root{color-scheme:light dark;--o:#ea5a1a}
+body{font-family:system-ui,sans-serif;max-width:960px;margin:auto;padding:16px}
+section{border:1px solid #8884;border-radius:12px;padding:16px;margin:16px 0;overflow-x:auto}
+h1{color:var(--o)}h2{font-size:1.05rem;margin-top:0}small{opacity:.7}
+table{border-collapse:collapse;width:100%}td,th{padding:4px;text-align:center;font-size:.8rem}
+.bars{display:flex;gap:4px;align-items:flex-end;height:190px}
+.bar{flex:1;min-width:26px;text-align:center;font-size:.7rem}
+.bar i{display:block;background:var(--o);border-radius:4px 4px 0 0;margin:2px 0}
+select{font:inherit;padding:4px}
+</style>
+<h1>BattleKart Wien – Auslastung</h1>
+<small id="info">Lade …</small>
+<section><h2>Typische Woche: Ø belegt nach Wochentag und Stunde</h2><div id="heat"></div></section>
+<section><h2>Ø belegt pro Wochentag</h2><div id="tage"></div></section>
+<section><h2>Ein Tag im Detail <select id="wahl"></select></h2>
+<small>Belegte Plätze je Slot (letzter bekannter Stand)</small><div id="tag"></div></section>
+<section><h2>Wie sich dieser Tag gefüllt hat</h2><small>Ø belegt je Snapshot. Vergangene Slots fehlen am Tag selbst.</small><div id="verlauf"></div></section>
+<section><h2>Wie früh wird gebucht?</h2><small>Ø belegt je nach Tagen im Voraus</small><div id="vorlauf"></div></section>
+<script>
+const MAX=12, WT=['Mo','Di','Mi','Do','Fr','Sa','So'];
+const avg=a=>a.reduce((s,x)=>s+x,0)/a.length;
+const wt=d=>(new Date(d+'T12:00').getDay()+6)%7;
+const fmt=d=>WT[wt(d)]+' '+d.split('-').reverse().join('.');
+const belegt=s=>Object.values(s.slots).map(x=>MAX-x.frei);
+const pct=v=>Math.round(v/MAX*100);
+function balken(el,werte){
+  document.getElementById(el).innerHTML=werte.length?'<div class="bars">'+werte.map(([l,v,t])=>
+    `<div class="bar">${v==null?'–':t??v.toFixed(1)}<i style="height:${(v||0)/MAX*140}px"></i>${l}</div>`).join('')+'</div>':'Noch keine Daten.';
+}
+fetch('daten.json',{cache:'no-store'}).then(r=>r.json()).then(daten=>{
+  daten.sort((a,b)=>Date.parse(a.snapshot)-Date.parse(b.snapshot));
+  const offen=daten.filter(d=>Object.keys(d.slots).length);
+  if(!offen.length){info.textContent='Noch keine Daten.';return}
+  // je Tag und Slot zählt der neueste bekannte Wert
+  const stand={};
+  for(const d of offen) for(const [z,s] of Object.entries(d.slots)) (stand[d.datum]??={})[z]=MAX-s.frei;
+  const heute=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Vienna'});
+  // Durchschnitte nur aus Tagen, die schon erreicht sind; am Anfang aus allen
+  let basis=Object.keys(stand).filter(d=>d<=heute);
+  const vorschau=basis.length<7; if(vorschau) basis=Object.keys(stand);
+  info.textContent=`Letzter Snapshot: ${new Date(daten.at(-1).snapshot).toLocaleString('de-AT')} · ${Object.keys(stand).length} Tage erfasst · 100 % = ${MAX} Plätze`+(vorschau?' · Durchschnitte enthalten noch zukünftige Buchungsstände':'');
+
+  const zellen={}, proTag=WT.map(()=>[]);
+  for(const d of basis){
+    for(const [z,v] of Object.entries(stand[d])) (zellen[wt(d)+'-'+parseInt(z)]??=[]).push(v);
+    proTag[wt(d)].push(avg(Object.values(stand[d])));
+  }
+  const std=[...new Set(Object.keys(zellen).map(k=>+k.split('-')[1]))].sort((a,b)=>a-b);
+  heat.innerHTML='<table><tr><th></th>'+std.map(h=>`<th>${h}h</th>`).join('')+'</tr>'+WT.map((n,i)=>`<tr><th>${n}</th>`+std.map(h=>{
+    const a=zellen[i+'-'+h]; if(!a) return '<td>–</td>';
+    const v=avg(a); return `<td style="background:rgb(234 90 26/${v/MAX})">${pct(v)}%</td>`}).join('')+'</tr>').join('')+'</table>';
+  balken('tage',WT.map((n,i)=>[n,proTag[i].length?avg(proTag[i]):null]));
+
+  const liste=Object.keys(stand).sort();
+  wahl.innerHTML=liste.map(d=>`<option value="${d}">${fmt(d)}</option>`).join('');
+  wahl.value=liste.filter(d=>d<=heute).at(-1)??liste[0];
+  wahl.onchange=()=>{
+    const d=wahl.value;
+    balken('tag',Object.keys(stand[d]).sort((a,b)=>a.localeCompare(b,'de',{numeric:true})).map(z=>[z,stand[d][z],stand[d][z]]));
+    balken('verlauf',offen.filter(s=>s.datum===d).slice(-20).map(s=>[s.snapshot.slice(5,10).split('-').reverse().join('.'),avg(belegt(s))]));
+  };
+  wahl.onchange();
+  const vor={};
+  for(const s of offen){
+    const n=Math.round((Date.parse(s.datum)-Date.parse(s.snapshot.slice(0,10)))/864e5);
+    if(n<=14) (vor[n]??=[]).push(avg(belegt(s)));
+  }
+  balken('vorlauf',Object.keys(vor).map(Number).sort((a,b)=>b-a).map(n=>[n+' T',avg(vor[n])]));
+}).catch(e=>info.textContent='daten.json konnte nicht geladen werden: '+e.message);
+</script></html>
