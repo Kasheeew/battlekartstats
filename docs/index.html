@@ -14,6 +14,11 @@ select{font:inherit;padding:4px}
 </style>
 <h1>BattleKart Wien – Auslastung</h1>
 <small id="info">Lade …</small>
+<section><h2>Geschätzter Umsatz (brutto)</h2>
+<label>Ø Preis pro belegtem Platz: <input id="preis" type="number" value="22" min="0" style="width:5em"> €</label>
+<small> Alle erfassten Tage, auch zukünftige. Zwischenstände sind Untergrenzen.</small>
+<div id="umsatz"></div></section>
+<section><h2>Ferien gegen Schulzeit</h2><div id="ferien"></div></section>
 <section><h2>Typische Woche: Ø belegt nach Wochentag und Stunde</h2><div id="heat"></div></section>
 <section><h2>Ø belegt pro Wochentag</h2><div id="tage"></div></section>
 <section><h2>Ein Tag im Detail <select id="wahl"></select></h2>
@@ -27,9 +32,14 @@ const wt=d=>(new Date(d+'T12:00').getDay()+6)%7;
 const fmt=d=>WT[wt(d)]+' '+d.split('-').reverse().join('.');
 const belegt=s=>Object.values(s.slots).map(x=>MAX-x.frei);
 const pct=v=>Math.round(v/MAX*100);
+// Wiener Schulferien (jährlich ergänzen)
+const FERIEN=[['2026-12-24','2027-01-06'],['2027-02-01','2027-02-07'],['2027-03-20','2027-03-29'],['2027-05-15','2027-05-17'],['2027-07-03','2027-09-05']];
+const istFerien=d=>FERIEN.some(([a,b])=>d>=a&&d<=b);
+const woche=d=>{const x=new Date(d+'T12:00Z');x.setUTCDate(x.getUTCDate()-wt(d));return 'Woche ab '+x.toISOString().slice(0,10).split('-').reverse().join('.')};
+function tabelle(kopf,zeilen){return '<table><tr>'+kopf.map(k=>`<th>${k}</th>`).join('')+'</tr>'+zeilen.map(z=>'<tr>'+z.map(c=>`<td>${c}</td>`).join('')+'</tr>').join('')+'</table>'}
 function balken(el,werte){
   document.getElementById(el).innerHTML=werte.length?'<div class="bars">'+werte.map(([l,v,t])=>
-    `<div class="bar">${v==null?'–':t??v.toFixed(1)}<i style="height:${(v||0)/MAX*140}px"></i>${l}</div>`).join('')+'</div>':'Noch keine Daten.';
+    `<div class="bar">${v==null?'–':t??pct(v)+'%'}<i style="height:${(v||0)/MAX*140}px"></i>${l}</div>`).join('')+'</div>':'Noch keine Daten.';
 }
 fetch('daten.json',{cache:'no-store'}).then(r=>r.json()).then(daten=>{
   daten.sort((a,b)=>Date.parse(a.snapshot)-Date.parse(b.snapshot));
@@ -53,9 +63,23 @@ fetch('daten.json',{cache:'no-store'}).then(r=>r.json()).then(daten=>{
   heat.innerHTML='<table><tr><th></th>'+std.map(h=>`<th>${h}h</th>`).join('')+'</tr>'+WT.map((n,i)=>`<tr><th>${n}</th>`+std.map(h=>{
     const a=zellen[i+'-'+h]; if(!a) return '<td>–</td>';
     const v=avg(a); return `<td style="background:rgb(234 90 26/${v/MAX})">${pct(v)}%</td>`}).join('')+'</tr>').join('')+'</table>';
-  balken('tage',WT.map((n,i)=>[n,proTag[i].length?avg(proTag[i]):null]));
+  balken('tage',WT.map((n,i)=>[n+' ('+proTag[i].length+' T)',proTag[i].length?avg(proTag[i]):null]));
 
   const liste=Object.keys(stand).sort();
+  const summe=d=>Object.values(stand[d]).reduce((a,b)=>a+b,0);
+  const zeichneUmsatz=()=>{
+    const p=+preis.value, eur=v=>Math.round(v*p).toLocaleString('de-AT')+' €';
+    const gruppe=key=>{const g={};for(const d of liste)(g[key(d)]??=[]).push(d);
+      return Object.entries(g).map(([k,ds])=>[k,ds.length,eur(ds.reduce((a,d)=>a+summe(d),0))])};
+    umsatz.innerHTML=['Tag','Woche','Monat'].map((name,i)=>{
+      const key=[fmt,woche,d=>d.slice(5,7)+'/'+d.slice(0,4)][i];
+      const t=tabelle([name,'erfasste Tage','Umsatz'],gruppe(key));
+      return i?t:'<details><summary>Pro Tag</summary>'+t+'</details>'}).join('<br>');
+  };
+  preis.oninput=zeichneUmsatz; zeichneUmsatz();
+  ferien.innerHTML=tabelle(['Zeitraum','Tage','Ø Auslastung'],[['Ferien',true],['Schulzeit',false]].map(([n,f])=>{
+    const ds=basis.filter(d=>istFerien(d)===f);
+    return [n,ds.length,ds.length?pct(avg(ds.map(d=>avg(Object.values(stand[d])))))+' %':'–']}));
   wahl.innerHTML=liste.map(d=>`<option value="${d}">${fmt(d)}</option>`).join('');
   wahl.value=liste.filter(d=>d<=heute).at(-1)??liste[0];
   wahl.onchange=()=>{
