@@ -1,12 +1,5 @@
 name: Snapshot
 on:
-  schedule:
-    - cron: "30 9 * * *"
-      timezone: "Europe/Vienna"
-    - cron: "50 14 * * *"
-      timezone: "Europe/Vienna"
-    - cron: "30 17 * * *"
-      timezone: "Europe/Vienna"
   workflow_dispatch:
 permissions:
   contents: write
