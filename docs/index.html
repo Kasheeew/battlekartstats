@@ -15,11 +15,12 @@ td[title]{cursor:pointer}td[title]:hover{outline:2px solid var(--o)}
 .gr{margin:40px 0 8px;padding-bottom:6px;border-bottom:4px solid var(--g);font-size:1.35rem}
 .dat section{border-top:3px solid #ea5a1a}.avg section{border-top:3px solid #3b82f6}
 #detail{position:sticky;top:0;z-index:5;background:Canvas;padding:10px 0;display:flex;gap:16px;flex-wrap:wrap}
+#stetig{width:auto}
 </style>
 <h1>BattleKart Wien – Auslastung</h1>
 <small id="info">Lade …</small>
 <h2 class="gr" style="--g:#ea5a1a">📅 Nach Datum und Uhrzeit</h2>
-<div id="detail"><label>Tag <select id="wahl"></select></label> <label>Uhrzeit <select id="zeit"></select></label></div>
+<div id="detail"><label>Tag <select id="wahl"></select></label> <label>Uhrzeit <select id="zeit"></select></label> <label><input type="checkbox" id="stetig" checked> Durchgehende Zeitachse</label></div>
 <main class="dat"><section class="breit"><h2>Tag im Detail</h2><small>Klick auf einen Balken zeigt den Buchungsverlauf dieses Termins.</small><div class="c"><canvas id="tag"></canvas></div></section><section><h2>Verlauf eines Termins</h2><small>Belegte Plätze je Snapshot</small><div class="c"><canvas id="slot"></canvas></div></section><section><h2>So hat sich der Tag gefüllt</h2><small>Alle gebuchten Plätze des Tages, Stand je Snapshot</small><div class="c"><canvas id="verlauf"></canvas></div></section></main><h3>Alle Termine im Vergleich <small>nach Datum</small></h3><main class="dat"><section class="breit"><h2>Umsatz (geschätzt, brutto)</h2>
 <button data-g="tag" class="an">Tag</button> <button data-g="woche">Woche</button> <button data-g="monat">Monat</button>
  Preis je Platz <input id="preis" type="number" value="22" min="0" style="width:5em"> €
@@ -41,6 +42,21 @@ const lokal=(t,o)=>new Date(t).toLocaleString('de-AT',{timeZone:'Europe/Vienna',
 const farbe=v=>v>=12?'#dc2626':v>=8?O:v>=4?'#eab308':'#22c55e';
 const charts={};
 if(matchMedia('(prefers-color-scheme: dark)').matches){Chart.defaults.color='#ccc';Chart.defaults.borderColor='#8883'}
+const TAG=864e5, stempel={day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'};
+function verlaufsChart(id,t,werte,name,extra,opt){
+  const stetig=$('stetig').checked;
+  const d=linie(name,stetig?t.map((x,i)=>({x,y:werte[i]})):werte,extra);
+  // gestrichelt: längere Pause ohne Aufzeichnung
+  if(stetig) d.segment={borderDash:c=>c.p1.parsed.x-c.p0.parsed.x>TAG/2?[6,6]:undefined};
+  chart(id,'line',stetig?[]:t.map(x=>lokal(x,stempel)),[d],opt);
+  if(!stetig||!t.length) return;
+  const o=charts[id].options, x=o.scales.x;
+  x.type='linear'; x.min=Math.floor((t[0]+36e5)/TAG)*TAG-36e5; x.max=Math.ceil((t.at(-1)+36e5)/TAG)*TAG-36e5;
+  x.ticks={stepSize:TAG,callback:v=>lokal(v,{day:'2-digit',month:'2-digit'})};
+  o.plugins.tooltip.callbacks.title=c=>lokal(c[0].parsed.x,stempel);
+  o.interaction={mode:'nearest',axis:'x',intersect:false};
+  charts[id].update();
+}
 function chart(id,type,labels,sets,{einheit='',klick,max,legende=sets.length>1,x='',y=''}={}){
   charts[id]?.destroy();
   const rund=type==='doughnut';
@@ -69,8 +85,8 @@ fetch('daten.json',{cache:'no-store'}).then(r=>r.json()).then(daten=>{
   const verlaufSlot=()=>{
     const c=charts.tag; if(c){c.data.datasets[0].borderColor='#fff';c.data.datasets[0].borderWidth=c.data.labels.map(l=>l===$('zeit').value?3:0);c.update()}
     const s=offen.filter(s=>s.datum===$('wahl').value&&s.slots[$('zeit').value]);
-    chart('slot','line',s.map(s=>lokal(s.snapshot,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})),
-      [linie('Belegt',s.map(s=>MAX-s.slots[$('zeit').value].frei),{stepped:true})],{max:MAX,einheit:' Plätze',x:'Zeitpunkt des Snapshots',y:'Belegte Plätze (0–12)'});
+    verlaufsChart('slot',s.map(s=>Date.parse(s.snapshot)),s.map(s=>MAX-s.slots[$('zeit').value].frei),'Belegt',{stepped:true},
+      {max:MAX,einheit:' Plätze',x:'Zeitpunkt des Snapshots',y:'Belegte Plätze (0–12)'});
   };
   const zeigeTag=()=>{
     const d=$('wahl').value, z=Object.keys(stand[d]).sort(zs), v=z.map(x=>stand[d][x]);
@@ -82,13 +98,13 @@ fetch('daten.json',{cache:'no-store'}).then(r=>r.json()).then(daten=>{
     verlaufSlot();
     const s=offen.filter(s=>s.datum===d);
     const akt={}, summen=s.map(s=>{for(const [k,q] of Object.entries(s.slots)) akt[k]=MAX-q.frei; return Object.values(akt).reduce((a,b)=>a+b,0)});
-    chart('verlauf','line',s.map(s=>lokal(s.snapshot,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})),
-      [linie('Gebucht',summen,{tension:.25})],{einheit:' Plätze',x:'Zeitpunkt des Snapshots',y:'Gebuchte Plätze am ganzen Tag'});
+    verlaufsChart('verlauf',s.map(s=>Date.parse(s.snapshot)),summen,'Gebucht',{},
+      {einheit:' Plätze',x:'Zeitpunkt des Snapshots',y:'Gebuchte Plätze am ganzen Tag'});
   };
   const oeffne=d=>{$('wahl').value=d;zeigeTag();$('detail').scrollIntoView({behavior:'smooth'})};
   $('wahl').innerHTML=liste.map(d=>`<option value="${d}">${kurz(d)}</option>`).join('');
   $('wahl').value=liste.filter(d=>d<=heute).at(-1)??liste[0];
-  $('wahl').onchange=zeigeTag; $('zeit').onchange=verlaufSlot; zeigeTag();
+  $('wahl').onchange=zeigeTag; $('zeit').onchange=verlaufSlot; $('stetig').onchange=()=>{const z=$('zeit').value;zeigeTag();$('zeit').value=z;verlaufSlot()}; zeigeTag();
 
   // Umsatz
   let gruppe='tag';
