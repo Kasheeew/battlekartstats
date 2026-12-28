@@ -1,143 +1,131 @@
 <!doctype html><html lang="de"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>BattleKart Wien – Auslastung</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <style>
 :root{color-scheme:light dark;--o:#ea5a1a}
-body{font-family:system-ui,sans-serif;max-width:960px;margin:auto;padding:16px}
-section{border:1px solid #8884;border-radius:12px;padding:16px;margin:16px 0;overflow-x:auto}
-h1{color:var(--o)}h2{font-size:1.05rem;margin-top:0}small{opacity:.7}
-table{border-collapse:collapse;width:100%}td,th{padding:4px;text-align:center;font-size:.8rem}
-.bars{display:flex;gap:4px;align-items:flex-end;height:190px}
-.bar{flex:1;min-width:26px;text-align:center;font-size:.7rem}
-.bar i{display:block;background:var(--o);border-radius:4px 4px 0 0;margin:2px 0}
-select{font:inherit;padding:4px}
+body{font-family:system-ui,sans-serif;max-width:1100px;margin:auto;padding:16px}
+h1{color:var(--o)}h2{font-size:1.05rem;margin:0 0 4px}small{opacity:.7}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:16px;margin-top:12px}
+section{border:1px solid #8884;border-radius:14px;padding:14px;min-width:0}
+.breit{grid-column:1/-1}.c{position:relative;height:270px}
+select,input,button{font:inherit;padding:4px 8px}button{cursor:pointer}button.an{background:var(--o);color:#fff}
+table{border-collapse:separate;border-spacing:3px;width:100%;font-size:.8rem}td,th{text-align:center;padding:6px 2px;border-radius:5px}
+td[title]{cursor:pointer}td[title]:hover{outline:2px solid var(--o)}
 </style>
 <h1>BattleKart Wien – Auslastung</h1>
 <small id="info">Lade …</small>
-<section><h2>Geschätzter Umsatz (brutto)</h2>
-<label>Ø Preis pro belegtem Platz: <input id="preis" type="number" value="22" min="0" style="width:5em"> €</label>
-<small> Alle erfassten Tage, auch zukünftige. Zwischenstände sind Untergrenzen.</small>
-<div id="umsatz"></div></section>
-<section><h2>Ferien gegen Schulzeit</h2><div id="ferien"></div></section>
-<section><h2>Typische Woche: Ø belegt nach Wochentag und Stunde</h2><div id="heat"></div></section>
-<section><h2>Ø belegt pro Wochentag</h2><div id="tage"></div></section>
-<section><h2>Ein Tag im Detail <select id="wahl"></select></h2>
-<small>Belegte Plätze je Slot (letzter bekannter Stand)</small><div id="tag"></div></section>
-<section><h2>Wie sich dieser Tag gefüllt hat</h2><small>Ø belegt je Snapshot. Vergangene Slots fehlen am Tag selbst.</small><div id="verlauf"></div></section>
-<section><h2>Wie früh wird gebucht?</h2><small>Ø belegt je nach Tagen im Voraus</small><div id="vorlauf"></div></section>
-<section><h2>Verlauf eines Termins <select id="sTag"></select> <select id="sZeit"></select></h2>
-<small>Belegte Plätze je Snapshot: Sprünge zeigen, wann gebucht wurde.</small><div id="slot"></div></section>
-<section><h2>Wann wird gebucht?</h2><small>Netto neu belegte Plätze zwischen zwei Snapshots, gezählt am späteren Zeitpunkt</small>
-<h2>Pro Kalendertag</h2><div id="neuTag"></div><h2>Nach Wochentag (Summe)</h2><div id="neuWt"></div></section>
-<section><h2>Beliebteste Startzeiten</h2><small>Ø belegt je Stunde</small><h2>Montag bis Freitag</h2><div id="zWerk"></div><h2>Wochenende</h2><div id="zWe"></div></section>
-<section><h2>Wie voll sind die Slots?</h2><small>Anzahl Slots nach belegten Plätzen</small><div id="verteilung"></div></section>
-<section><h2>Umsatz je Tag (geschätzt, brutto)</h2><div id="uTag"></div></section>
+<main>
+<section class="breit"><h2>Umsatz (geschätzt, brutto)</h2>
+<button data-g="tag" class="an">Tag</button> <button data-g="woche">Woche</button> <button data-g="monat">Monat</button>
+ Preis je Platz <input id="preis" type="number" value="22" min="0" style="width:5em"> €
+<br><small>Klick auf einen Tag öffnet die Details. Zwischenstände sind Untergrenzen.</small><div class="c"><canvas id="umsatz"></canvas></div></section>
+<section class="breit" id="detail"><h2>Tag im Detail <select id="wahl"></select></h2><small>Klick auf einen Balken zeigt den Buchungsverlauf dieses Termins.</small><div class="c"><canvas id="tag"></canvas></div></section>
+<section><h2>Verlauf eines Termins <select id="zeit"></select></h2><small>Belegte Plätze je Snapshot</small><div class="c"><canvas id="slot"></canvas></div></section>
+<section><h2>So hat sich der Tag gefüllt</h2><small>Ø Auslastung je Snapshot (vergangene Slots fehlen am Tag selbst)</small><div class="c"><canvas id="verlauf"></canvas></div></section>
+<section class="breit"><h2>Typische Woche</h2><small>Ø Auslastung. Zelle antippen für Details.</small><div id="heat" style="overflow-x:auto"></div><p id="zelle"></p></section>
+<section><h2>Startzeiten: Werktag gegen Wochenende</h2><div class="c"><canvas id="zeiten"></canvas></div></section>
+<section><h2>Wochentage</h2><div class="c"><canvas id="wtage"></canvas></div></section>
+<section><h2>Wann wird gebucht?</h2><small>Netto neue Plätze je Kalendertag</small><div class="c"><canvas id="neu"></canvas></div></section>
+<section><h2>Wie früh wird gebucht?</h2><small>Ø Auslastung nach Tagen im Voraus</small><div class="c"><canvas id="vorlauf"></canvas></div></section>
+<section><h2>Wie voll sind die Slots?</h2><div class="c"><canvas id="teile"></canvas></div></section>
+<section><h2>Ferien gegen Schulzeit</h2><div class="c"><canvas id="ferien"></canvas></div></section>
+</main>
 <script>
-const MAX=12, WT=['Mo','Di','Mi','Do','Fr','Sa','So'];
-const avg=a=>a.reduce((s,x)=>s+x,0)/a.length;
-const wt=d=>(new Date(d+'T12:00').getDay()+6)%7;
-const fmt=d=>WT[wt(d)]+' '+d.split('-').reverse().join('.');
-const belegt=s=>Object.values(s.slots).map(x=>MAX-x.frei);
-const pct=v=>Math.round(v/MAX*100);
-// Wiener Schulferien (jährlich ergänzen)
+const MAX=12, WT=['Mo','Di','Mi','Do','Fr','Sa','So'], O='#ea5a1a', B='#3b82f6';
 const FERIEN=[['2026-12-24','2027-01-06'],['2027-02-01','2027-02-07'],['2027-03-20','2027-03-29'],['2027-05-15','2027-05-17'],['2027-07-03','2027-09-05']];
-const istFerien=d=>FERIEN.some(([a,b])=>d>=a&&d<=b);
-const woche=d=>{const x=new Date(d+'T12:00Z');x.setUTCDate(x.getUTCDate()-wt(d));return 'Woche ab '+x.toISOString().slice(0,10).split('-').reverse().join('.')};
-function tabelle(kopf,zeilen){return '<table><tr>'+kopf.map(k=>`<th>${k}</th>`).join('')+'</tr>'+zeilen.map(z=>'<tr>'+z.map(c=>`<td>${c}</td>`).join('')+'</tr>').join('')+'</table>'}
-function balken(el,werte){
-  document.getElementById(el).innerHTML=werte.length?'<div class="bars">'+werte.map(([l,v,t])=>
-    `<div class="bar">${v==null?'–':t??pct(v)+'%'}<i style="height:${(v||0)/MAX*140}px"></i>${l}</div>`).join('')+'</div>':'Noch keine Daten.';
+const $=id=>document.getElementById(id);
+const avg=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:null;
+const pct=v=>v==null?null:Math.round(v/MAX*100);
+const wt=d=>(new Date(d+'T12:00Z').getUTCDay()+6)%7;
+const kurz=d=>WT[wt(d)]+' '+d.slice(8)+'.'+d.slice(5,7)+'.';
+const woche=d=>{const x=new Date(d+'T12:00Z');x.setUTCDate(x.getUTCDate()-wt(d));return 'ab '+kurz(x.toISOString().slice(0,10))};
+const zs=(a,b)=>a.localeCompare(b,'de',{numeric:true});
+const lokal=(t,o)=>new Date(t).toLocaleString('de-AT',{timeZone:'Europe/Vienna',...o});
+const farbe=v=>v>=12?'#dc2626':v>=8?O:v>=4?'#eab308':'#22c55e';
+const charts={};
+if(matchMedia('(prefers-color-scheme: dark)').matches){Chart.defaults.color='#ccc';Chart.defaults.borderColor='#8883'}
+function chart(id,type,labels,sets,{einheit='',klick,max,legende=sets.length>1}={}){
+  charts[id]?.destroy();
+  const rund=type==='doughnut';
+  charts[id]=new Chart($(id),{type,data:{labels,datasets:sets},options:{maintainAspectRatio:false,
+    interaction:{mode:rund?'nearest':'index',intersect:rund},
+    plugins:{legend:{display:legende||rund},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${(rund?c.parsed:c.parsed.y).toLocaleString('de-AT')}${einheit}`}}},
+    scales:rund?{}:{y:{beginAtZero:true,suggestedMax:max}},
+    onClick:(e,el)=>{if(el.length&&klick)klick(el[0].index)},
+    onHover:(e,el)=>e.native.target.style.cursor=el.length&&klick?'pointer':'default'}});
 }
+const bar=(label,data,c=O)=>({label,data,backgroundColor:c,borderRadius:5});
+const linie=(label,data,extra={})=>({label,data,borderColor:O,backgroundColor:'#ea5a1a33',fill:true,pointRadius:3,pointHoverRadius:7,...extra});
+
 fetch('daten.json',{cache:'no-store'}).then(r=>r.json()).then(daten=>{
   daten.sort((a,b)=>Date.parse(a.snapshot)-Date.parse(b.snapshot));
   const offen=daten.filter(d=>Object.keys(d.slots).length);
-  if(!offen.length){info.textContent='Noch keine Daten.';return}
-  // je Tag und Slot zählt der neueste bekannte Wert
+  if(!offen.length){$('info').textContent='Noch keine Daten.';return}
   const stand={};
-  for(const d of offen) for(const [z,s] of Object.entries(d.slots)) (stand[d.datum]??={})[z]=MAX-s.frei;
+  for(const s of offen) for(const [z,x] of Object.entries(s.slots)) (stand[s.datum]??={})[z]=MAX-x.frei;
+  const liste=Object.keys(stand).sort(), werte=d=>Object.values(stand[d]);
   const heute=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Vienna'});
-  // Durchschnitte nur aus Tagen, die schon erreicht sind; am Anfang aus allen
-  let basis=Object.keys(stand).filter(d=>d<=heute);
-  const vorschau=basis.length<7; if(vorschau) basis=Object.keys(stand);
-  info.textContent=`Letzter Snapshot: ${new Date(daten.at(-1).snapshot).toLocaleString('de-AT')} · ${Object.keys(stand).length} Tage erfasst · 100 % = ${MAX} Plätze`+(vorschau?' · Durchschnitte enthalten noch zukünftige Buchungsstände':'');
+  let basis=liste.filter(d=>d<=heute); const vorschau=basis.length<7; if(vorschau) basis=liste;
+  $('info').textContent=`Letzter Snapshot: ${lokal(daten.at(-1).snapshot)} · ${liste.length} Tage erfasst · 100 % = ${MAX} Plätze`+(vorschau?' · Durchschnitte enthalten zukünftige Buchungsstände':'');
 
-  const zellen={}, proTag=WT.map(()=>[]);
-  for(const d of basis){
-    for(const [z,v] of Object.entries(stand[d])) (zellen[wt(d)+'-'+parseInt(z)]??=[]).push(v);
-    proTag[wt(d)].push(avg(Object.values(stand[d])));
-  }
+  // Termin, Tagesverlauf, Tag
+  const verlaufSlot=()=>{
+    const s=offen.filter(s=>s.datum===$('wahl').value&&s.slots[$('zeit').value]);
+    chart('slot','line',s.map(s=>lokal(s.snapshot,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})),
+      [linie('Belegt',s.map(s=>MAX-s.slots[$('zeit').value].frei),{stepped:true})],{max:MAX,einheit:' Plätze'});
+  };
+  const zeigeTag=()=>{
+    const d=$('wahl').value, z=Object.keys(stand[d]).sort(zs), v=z.map(x=>stand[d][x]);
+    $('zeit').innerHTML=z.map(x=>`<option>${x}</option>`).join('');
+    $('zeit').value=z[v.indexOf(Math.max(...v))];
+    chart('tag','bar',z,[bar('Belegt',v,v.map(farbe))],{max:MAX,einheit:' Plätze',klick:i=>{$('zeit').value=z[i];verlaufSlot();$('slot').scrollIntoView({behavior:'smooth',block:'center'})}});
+    verlaufSlot();
+    const s=offen.filter(s=>s.datum===d);
+    chart('verlauf','line',s.map(s=>lokal(s.snapshot,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})),
+      [linie('Auslastung',s.map(s=>pct(avg(Object.values(s.slots).map(x=>MAX-x.frei)))),{tension:.25})],{max:100,einheit:' %'});
+  };
+  const oeffne=d=>{$('wahl').value=d;zeigeTag();$('detail').scrollIntoView({behavior:'smooth'})};
+  $('wahl').innerHTML=liste.map(d=>`<option value="${d}">${kurz(d)}</option>`).join('');
+  $('wahl').value=liste.filter(d=>d<=heute).at(-1)??liste[0];
+  $('wahl').onchange=zeigeTag; $('zeit').onchange=verlaufSlot; zeigeTag();
+
+  // Umsatz
+  let gruppe='tag';
+  const umsatz=()=>{
+    const g={}, key={tag:kurz,woche,monat:d=>d.slice(5,7)+'/'+d.slice(0,4)}[gruppe];
+    for(const d of liste) g[key(d)]=(g[key(d)]||0)+werte(d).reduce((a,b)=>a+b,0)*$('preis').value;
+    chart('umsatz','bar',Object.keys(g),[bar('Umsatz',Object.values(g).map(Math.round))],{einheit:' €',klick:gruppe==='tag'?i=>oeffne(liste[i]):null});
+  };
+  document.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{gruppe=b.dataset.g;document.querySelectorAll('[data-g]').forEach(x=>x.classList.toggle('an',x===b));umsatz()});
+  $('preis').oninput=umsatz; umsatz();
+
+  // Woche, Startzeiten
+  const zellen={};
+  for(const d of basis) for(const [z,v] of Object.entries(stand[d])) (zellen[wt(d)+'-'+parseInt(z)]??=[]).push({d,z,v});
   const std=[...new Set(Object.keys(zellen).map(k=>+k.split('-')[1]))].sort((a,b)=>a-b);
-  heat.innerHTML='<table><tr><th></th>'+std.map(h=>`<th>${h}h</th>`).join('')+'</tr>'+WT.map((n,i)=>`<tr><th>${n}</th>`+std.map(h=>{
+  $('heat').innerHTML='<table><tr><th></th>'+std.map(h=>`<th>${h}h</th>`).join('')+'</tr>'+WT.map((n,i)=>`<tr><th>${n}</th>`+std.map(h=>{
     const a=zellen[i+'-'+h]; if(!a) return '<td>–</td>';
-    const v=avg(a); return `<td style="background:rgb(234 90 26/${v/MAX})">${pct(v)}%</td>`}).join('')+'</tr>').join('')+'</table>';
-  balken('tage',WT.map((n,i)=>[n+' ('+proTag[i].length+' T)',proTag[i].length?avg(proTag[i]):null]));
+    const v=avg(a.map(x=>x.v));
+    return `<td data-k="${i}-${h}" title="${n} ${h} Uhr: Ø ${v.toFixed(1)} Plätze, ${a.length} Slots" style="background:rgb(234 90 26/${v/MAX})">${pct(v)}%</td>`}).join('')+'</tr>').join('')+'</table>';
+  $('heat').onclick=e=>{const k=e.target.dataset.k; if(k) $('zelle').textContent=zellen[k].map(x=>`${kurz(x.d)} ${x.z}: ${x.v}/${MAX}`).join(' · ')};
+  const je=we=>std.map(h=>pct(avg(basis.filter(d=>(wt(d)>4)===we).flatMap(d=>Object.entries(stand[d]).filter(([z])=>parseInt(z)===h).map(x=>x[1])))));
+  chart('zeiten','line',std.map(h=>h+' Uhr'),[linie('Mo–Fr',je(false),{fill:false,tension:.3}),linie('Sa/So',je(true),{fill:false,tension:.3,borderColor:B,backgroundColor:B})],{max:100,einheit:' %'});
+  chart('wtage','bar',WT,[bar('Auslastung',WT.map((n,i)=>pct(avg(basis.filter(d=>wt(d)===i).map(d=>avg(werte(d)))))))],{max:100,einheit:' %'});
 
-  const liste=Object.keys(stand).sort();
-  const summe=d=>Object.values(stand[d]).reduce((a,b)=>a+b,0);
-  const zeichneUmsatz=()=>{
-    const p=+preis.value, eur=v=>Math.round(v*p).toLocaleString('de-AT')+' €';
-    const gruppe=key=>{const g={};for(const d of liste)(g[key(d)]??=[]).push(d);
-      return Object.entries(g).map(([k,ds])=>[k,ds.length,eur(ds.reduce((a,d)=>a+summe(d),0))])};
-    umsatz.innerHTML=['Tag','Woche','Monat'].map((name,i)=>{
-      const key=[fmt,woche,d=>d.slice(5,7)+'/'+d.slice(0,4)][i];
-      const t=tabelle([name,'erfasste Tage','Umsatz'],gruppe(key));
-      return i?t:'<details><summary>Pro Tag</summary>'+t+'</details>'}).join('<br>');
-  };
-  preis.oninput=zeichneUmsatz; zeichneUmsatz();
-  ferien.innerHTML=tabelle(['Zeitraum','Tage','Ø Auslastung'],[['Ferien',true],['Schulzeit',false]].map(([n,f])=>{
-    const ds=basis.filter(d=>istFerien(d)===f);
-    return [n,ds.length,ds.length?pct(avg(ds.map(d=>avg(Object.values(stand[d])))))+' %':'–']}));
-  wahl.innerHTML=liste.map(d=>`<option value="${d}">${fmt(d)}</option>`).join('');
-  wahl.value=liste.filter(d=>d<=heute).at(-1)??liste[0];
-  wahl.onchange=()=>{
-    const d=wahl.value;
-    balken('tag',Object.keys(stand[d]).sort((a,b)=>a.localeCompare(b,'de',{numeric:true})).map(z=>[z,stand[d][z],stand[d][z]]));
-    balken('verlauf',offen.filter(s=>s.datum===d).slice(-20).map(s=>[s.snapshot.slice(5,10).split('-').reverse().join('.'),avg(belegt(s))]));
-  };
-  wahl.onchange();
-  const vor={};
+  // Buchungszeitpunkt und Vorlauf
+  const vorher={}, neu={}, vor={};
   for(const s of offen){
-    const n=Math.round((Date.parse(s.datum)-Date.parse(s.snapshot.slice(0,10)))/864e5);
-    if(n<=14) (vor[n]??=[]).push(avg(belegt(s)));
+    const t=new Date(s.snapshot).toLocaleDateString('sv-SE',{timeZone:'Europe/Vienna'});
+    for(const [z,x] of Object.entries(s.slots)){const k=s.datum+z; if(k in vorher) neu[t]=(neu[t]||0)+vorher[k]-x.frei; vorher[k]=x.frei}
+    const n=Math.round((Date.parse(s.datum)-Date.parse(t))/864e5);
+    if(n<=14) (vor[n]??=[]).push(avg(Object.values(s.slots).map(x=>MAX-x.frei)));
   }
-  balken('vorlauf',Object.keys(vor).map(Number).sort((a,b)=>b-a).map(n=>[n+' T',avg(vor[n])]));
-
-  const zeitSort=(a,b)=>a.localeCompare(b,'de',{numeric:true});
-  const saeulen=(el,w)=>{const m=Math.max(1,...w.map(x=>x[1]));
-    document.getElementById(el).innerHTML=w.length?'<div class="bars">'+w.map(([l,v,t])=>
-    `<div class="bar">${t??v}<i style="height:${Math.max(0,v)/m*140}px"></i>${l}</div>`).join('')+'</div>':'Noch keine Daten.'};
-  const kurz=t=>new Date(t).toLocaleString('de-AT',{timeZone:'Europe/Vienna',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
-  // Verlauf eines Termins
-  const opt=(w,f=x=>x)=>w.map(x=>`<option value="${x}">${f(x)}</option>`).join('');
-  const zeigeSlot=()=>balken('slot',offen.filter(s=>s.datum===sTag.value&&s.slots[sZeit.value]).map(s=>{
-    const v=MAX-s.slots[sZeit.value].frei; return [kurz(s.snapshot),v,v]}));
-  sTag.innerHTML=opt(liste,fmt); sTag.value=wahl.value;
-  sTag.onchange=()=>{const alt=sZeit.value, z=Object.keys(stand[sTag.value]).sort(zeitSort);
-    sZeit.innerHTML=opt(z); if(z.includes(alt)) sZeit.value=alt; zeigeSlot()};
-  sZeit.onchange=zeigeSlot; sTag.onchange();
-  // Neue Buchungen: Differenz zum vorherigen Snapshot desselben Termins
-  const vorher={}, neu={};
-  for(const s of offen){
-    const tag=new Date(s.snapshot).toLocaleDateString('sv-SE',{timeZone:'Europe/Vienna'});
-    for(const [z,x] of Object.entries(s.slots)){
-      const k=s.datum+' '+z, alt=vorher[k];
-      if(alt!=null) neu[tag]=(neu[tag]||0)+alt-x.frei;
-      vorher[k]=x.frei;
-    }
-  }
-  const nt=Object.keys(neu).sort();
-  saeulen('neuTag',nt.map(d=>[fmt(d).slice(0,8),neu[d]]));
-  saeulen('neuWt',WT.map((n,i)=>[n,nt.filter(d=>wt(d)===i).reduce((a,d)=>a+neu[d],0)]));
-  for(const [el,we] of [['zWerk',false],['zWe',true]]){
-    const h={};
-    for(const d of basis.filter(d=>(wt(d)>4)===we)) for(const [z,v] of Object.entries(stand[d])) (h[parseInt(z)]??=[]).push(v);
-    balken(el,Object.keys(h).map(Number).sort((a,b)=>a-b).map(x=>[x+'h',avg(h[x])]));
-  }
-  const n=Array(MAX+1).fill(0);
-  for(const d of basis) for(const v of Object.values(stand[d])) n[v]++;
-  saeulen('verteilung',n.map((c,i)=>[i,c]));
-  const zeigeUmsatz=()=>saeulen('uTag',liste.map(d=>{const v=Math.round(summe(d)*preis.value);
-    return [fmt(d).slice(0,8),v,v.toLocaleString('de-AT')+'€']}));
-  preis.addEventListener('input',zeigeUmsatz); zeigeUmsatz();
-}).catch(e=>info.textContent='daten.json konnte nicht geladen werden: '+e.message);
+  chart('neu','bar',Object.keys(neu).sort().map(kurz),[bar('Netto neu',Object.keys(neu).sort().map(d=>neu[d]),B)],{einheit:' Plätze'});
+  const tage=Object.keys(vor).map(Number).sort((a,b)=>b-a);
+  chart('vorlauf','line',tage.map(n=>n+' T'),[linie('Auslastung',tage.map(n=>pct(avg(vor[n]))),{tension:.3})],{einheit:' %'});
+  const alle=basis.flatMap(werte);
+  chart('teile','doughnut',['leer','1–3','4–7','8–11','voll'],[{label:'Slots',data:[[0,0],[1,3],[4,7],[8,11],[12,99]].map(([a,b])=>alle.filter(v=>v>=a&&v<=b).length),backgroundColor:['#888','#22c55e','#eab308',O,'#dc2626']}]);
+  chart('ferien','bar',['Ferien','Schulzeit'],[bar('Auslastung',[true,false].map(f=>pct(avg(basis.filter(d=>FERIEN.some(([a,b])=>d>=a&&d<=b)===f).map(d=>avg(werte(d)))))),[O,B])],{max:100,einheit:' %'});
+}).catch(e=>$('info').textContent='Fehler: '+e.message);
 </script></html>
