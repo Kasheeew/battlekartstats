@@ -25,6 +25,13 @@ select{font:inherit;padding:4px}
 <small>Belegte Plätze je Slot (letzter bekannter Stand)</small><div id="tag"></div></section>
 <section><h2>Wie sich dieser Tag gefüllt hat</h2><small>Ø belegt je Snapshot. Vergangene Slots fehlen am Tag selbst.</small><div id="verlauf"></div></section>
 <section><h2>Wie früh wird gebucht?</h2><small>Ø belegt je nach Tagen im Voraus</small><div id="vorlauf"></div></section>
+<section><h2>Verlauf eines Termins <select id="sTag"></select> <select id="sZeit"></select></h2>
+<small>Belegte Plätze je Snapshot: Sprünge zeigen, wann gebucht wurde.</small><div id="slot"></div></section>
+<section><h2>Wann wird gebucht?</h2><small>Netto neu belegte Plätze zwischen zwei Snapshots, gezählt am späteren Zeitpunkt</small>
+<h2>Pro Kalendertag</h2><div id="neuTag"></div><h2>Nach Wochentag (Summe)</h2><div id="neuWt"></div></section>
+<section><h2>Beliebteste Startzeiten</h2><small>Ø belegt je Stunde</small><h2>Montag bis Freitag</h2><div id="zWerk"></div><h2>Wochenende</h2><div id="zWe"></div></section>
+<section><h2>Wie voll sind die Slots?</h2><small>Anzahl Slots nach belegten Plätzen</small><div id="verteilung"></div></section>
+<section><h2>Umsatz je Tag (geschätzt, brutto)</h2><div id="uTag"></div></section>
 <script>
 const MAX=12, WT=['Mo','Di','Mi','Do','Fr','Sa','So'];
 const avg=a=>a.reduce((s,x)=>s+x,0)/a.length;
@@ -94,5 +101,43 @@ fetch('daten.json',{cache:'no-store'}).then(r=>r.json()).then(daten=>{
     if(n<=14) (vor[n]??=[]).push(avg(belegt(s)));
   }
   balken('vorlauf',Object.keys(vor).map(Number).sort((a,b)=>b-a).map(n=>[n+' T',avg(vor[n])]));
+
+  const zeitSort=(a,b)=>a.localeCompare(b,'de',{numeric:true});
+  const saeulen=(el,w)=>{const m=Math.max(1,...w.map(x=>x[1]));
+    document.getElementById(el).innerHTML=w.length?'<div class="bars">'+w.map(([l,v,t])=>
+    `<div class="bar">${t??v}<i style="height:${Math.max(0,v)/m*140}px"></i>${l}</div>`).join('')+'</div>':'Noch keine Daten.'};
+  const kurz=t=>new Date(t).toLocaleString('de-AT',{timeZone:'Europe/Vienna',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+  // Verlauf eines Termins
+  const opt=(w,f=x=>x)=>w.map(x=>`<option value="${x}">${f(x)}</option>`).join('');
+  const zeigeSlot=()=>balken('slot',offen.filter(s=>s.datum===sTag.value&&s.slots[sZeit.value]).map(s=>{
+    const v=MAX-s.slots[sZeit.value].frei; return [kurz(s.snapshot),v,v]}));
+  sTag.innerHTML=opt(liste,fmt); sTag.value=wahl.value;
+  sTag.onchange=()=>{const alt=sZeit.value, z=Object.keys(stand[sTag.value]).sort(zeitSort);
+    sZeit.innerHTML=opt(z); if(z.includes(alt)) sZeit.value=alt; zeigeSlot()};
+  sZeit.onchange=zeigeSlot; sTag.onchange();
+  // Neue Buchungen: Differenz zum vorherigen Snapshot desselben Termins
+  const vorher={}, neu={};
+  for(const s of offen){
+    const tag=new Date(s.snapshot).toLocaleDateString('sv-SE',{timeZone:'Europe/Vienna'});
+    for(const [z,x] of Object.entries(s.slots)){
+      const k=s.datum+' '+z, alt=vorher[k];
+      if(alt!=null) neu[tag]=(neu[tag]||0)+alt-x.frei;
+      vorher[k]=x.frei;
+    }
+  }
+  const nt=Object.keys(neu).sort();
+  saeulen('neuTag',nt.map(d=>[fmt(d).slice(0,8),neu[d]]));
+  saeulen('neuWt',WT.map((n,i)=>[n,nt.filter(d=>wt(d)===i).reduce((a,d)=>a+neu[d],0)]));
+  for(const [el,we] of [['zWerk',false],['zWe',true]]){
+    const h={};
+    for(const d of basis.filter(d=>(wt(d)>4)===we)) for(const [z,v] of Object.entries(stand[d])) (h[parseInt(z)]??=[]).push(v);
+    balken(el,Object.keys(h).map(Number).sort((a,b)=>a-b).map(x=>[x+'h',avg(h[x])]));
+  }
+  const n=Array(MAX+1).fill(0);
+  for(const d of basis) for(const v of Object.values(stand[d])) n[v]++;
+  saeulen('verteilung',n.map((c,i)=>[i,c]));
+  const zeigeUmsatz=()=>saeulen('uTag',liste.map(d=>{const v=Math.round(summe(d)*preis.value);
+    return [fmt(d).slice(0,8),v,v.toLocaleString('de-AT')+'€']}));
+  preis.addEventListener('input',zeigeUmsatz); zeigeUmsatz();
 }).catch(e=>info.textContent='daten.json konnte nicht geladen werden: '+e.message);
 </script></html>
