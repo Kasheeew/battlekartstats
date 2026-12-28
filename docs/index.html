@@ -22,12 +22,12 @@ td[title]{cursor:pointer}td[title]:hover{outline:2px solid var(--o)}
 <br><small>Klick auf einen Tag öffnet die Details. Zwischenstände sind Untergrenzen.</small><div class="c"><canvas id="umsatz"></canvas></div></section>
 <section class="breit" id="detail"><h2>Tag im Detail <select id="wahl"></select></h2><small>Klick auf einen Balken zeigt den Buchungsverlauf dieses Termins.</small><div class="c"><canvas id="tag"></canvas></div></section>
 <section><h2>Verlauf eines Termins <select id="zeit"></select></h2><small>Belegte Plätze je Snapshot</small><div class="c"><canvas id="slot"></canvas></div></section>
-<section><h2>So hat sich der Tag gefüllt</h2><small>Ø Auslastung je Snapshot (vergangene Slots fehlen am Tag selbst)</small><div class="c"><canvas id="verlauf"></canvas></div></section>
+<section><h2>So hat sich der Tag gefüllt</h2><small>Alle gebuchten Plätze des Tages, Stand je Snapshot</small><div class="c"><canvas id="verlauf"></canvas></div></section>
 <section class="breit"><h2>Typische Woche</h2><small>Ø Auslastung. Zelle antippen für Details.</small><div id="heat" style="overflow-x:auto"></div><p id="zelle"></p></section>
 <section><h2>Startzeiten: Werktag gegen Wochenende</h2><div class="c"><canvas id="zeiten"></canvas></div></section>
 <section><h2>Wochentage</h2><div class="c"><canvas id="wtage"></canvas></div></section>
 <section><h2>Wann wird gebucht?</h2><small>Netto neue Plätze je Kalendertag</small><div class="c"><canvas id="neu"></canvas></div></section>
-<section><h2>Wie früh wird gebucht?</h2><small>Ø Auslastung nach Tagen im Voraus</small><div class="c"><canvas id="vorlauf"></canvas></div></section>
+<section><h2>Wie früh wird gebucht?</h2><small>Wie viel vom Endstand war schon X Tage vorher gebucht? Nur abgeschlossene Tage.</small><div class="c"><canvas id="vorlauf"></canvas></div></section>
 <section><h2>Wie voll sind die Slots?</h2><div class="c"><canvas id="teile"></canvas></div></section>
 <section><h2>Ferien gegen Schulzeit</h2><div class="c"><canvas id="ferien"></canvas></div></section>
 </main>
@@ -45,13 +45,13 @@ const lokal=(t,o)=>new Date(t).toLocaleString('de-AT',{timeZone:'Europe/Vienna',
 const farbe=v=>v>=12?'#dc2626':v>=8?O:v>=4?'#eab308':'#22c55e';
 const charts={};
 if(matchMedia('(prefers-color-scheme: dark)').matches){Chart.defaults.color='#ccc';Chart.defaults.borderColor='#8883'}
-function chart(id,type,labels,sets,{einheit='',klick,max,legende=sets.length>1}={}){
+function chart(id,type,labels,sets,{einheit='',klick,max,legende=sets.length>1,x='',y=''}={}){
   charts[id]?.destroy();
   const rund=type==='doughnut';
   charts[id]=new Chart($(id),{type,data:{labels,datasets:sets},options:{maintainAspectRatio:false,
     interaction:{mode:rund?'nearest':'index',intersect:rund},
-    plugins:{legend:{display:legende||rund},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${(rund?c.parsed:c.parsed.y).toLocaleString('de-AT')}${einheit}`}}},
-    scales:rund?{}:{y:{beginAtZero:true,suggestedMax:max}},
+    plugins:{legend:{display:legende||rund},tooltip:{callbacks:{label:c=>rund?`${c.label}: ${c.parsed} Slots (${Math.round(c.parsed/c.dataset.data.reduce((a,b)=>a+b,0)*100)} %)`:`${c.dataset.label}: ${c.parsed.y.toLocaleString('de-AT')}${einheit}`}}},
+    scales:rund?{}:{x:{title:{display:true,text:x}},y:{beginAtZero:true,suggestedMax:max,title:{display:true,text:y}}},
     onClick:(e,el)=>{if(el.length&&klick)klick(el[0].index)},
     onHover:(e,el)=>e.native.target.style.cursor=el.length&&klick?'pointer':'default'}});
 }
@@ -73,17 +73,19 @@ fetch('daten.json',{cache:'no-store'}).then(r=>r.json()).then(daten=>{
   const verlaufSlot=()=>{
     const s=offen.filter(s=>s.datum===$('wahl').value&&s.slots[$('zeit').value]);
     chart('slot','line',s.map(s=>lokal(s.snapshot,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})),
-      [linie('Belegt',s.map(s=>MAX-s.slots[$('zeit').value].frei),{stepped:true})],{max:MAX,einheit:' Plätze'});
+      [linie('Belegt',s.map(s=>MAX-s.slots[$('zeit').value].frei),{stepped:true})],{max:MAX,einheit:' Plätze',x:'Zeitpunkt des Snapshots',y:'Belegte Plätze (0–12)'});
   };
   const zeigeTag=()=>{
     const d=$('wahl').value, z=Object.keys(stand[d]).sort(zs), v=z.map(x=>stand[d][x]);
     $('zeit').innerHTML=z.map(x=>`<option>${x}</option>`).join('');
-    $('zeit').value=z[v.indexOf(Math.max(...v))];
-    chart('tag','bar',z,[bar('Belegt',v,v.map(farbe))],{max:MAX,einheit:' Plätze',klick:i=>{$('zeit').value=z[i];verlaufSlot();$('slot').scrollIntoView({behavior:'smooth',block:'center'})}});
+    const diff=z.map(k=>{const h=offen.filter(s=>s.datum===d&&s.slots[k]).map(s=>MAX-s.slots[k].frei);return Math.max(...h)-Math.min(...h)});
+    $('zeit').value=z[diff.indexOf(Math.max(...diff))];
+    chart('tag','bar',z,[bar('Belegt',v,v.map(farbe))],{max:MAX,einheit:' Plätze',x:'Startzeit',y:'Belegte Plätze (0–12)',klick:i=>{$('zeit').value=z[i];verlaufSlot();$('slot').scrollIntoView({behavior:'smooth',block:'center'})}});
     verlaufSlot();
     const s=offen.filter(s=>s.datum===d);
+    const akt={}, summen=s.map(s=>{for(const [k,q] of Object.entries(s.slots)) akt[k]=MAX-q.frei; return Object.values(akt).reduce((a,b)=>a+b,0)});
     chart('verlauf','line',s.map(s=>lokal(s.snapshot,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})),
-      [linie('Auslastung',s.map(s=>pct(avg(Object.values(s.slots).map(x=>MAX-x.frei)))),{tension:.25})],{max:100,einheit:' %'});
+      [linie('Gebucht',summen,{tension:.25})],{einheit:' Plätze',x:'Zeitpunkt des Snapshots',y:'Gebuchte Plätze am ganzen Tag'});
   };
   const oeffne=d=>{$('wahl').value=d;zeigeTag();$('detail').scrollIntoView({behavior:'smooth'})};
   $('wahl').innerHTML=liste.map(d=>`<option value="${d}">${kurz(d)}</option>`).join('');
@@ -95,7 +97,7 @@ fetch('daten.json',{cache:'no-store'}).then(r=>r.json()).then(daten=>{
   const umsatz=()=>{
     const g={}, key={tag:kurz,woche,monat:d=>d.slice(5,7)+'/'+d.slice(0,4)}[gruppe];
     for(const d of liste) g[key(d)]=(g[key(d)]||0)+werte(d).reduce((a,b)=>a+b,0)*$('preis').value;
-    chart('umsatz','bar',Object.keys(g),[bar('Umsatz',Object.values(g).map(Math.round))],{einheit:' €',klick:gruppe==='tag'?i=>oeffne(liste[i]):null});
+    chart('umsatz','bar',Object.keys(g),[bar('Umsatz',Object.values(g).map(Math.round))],{einheit:' €',x:{tag:'Tag',woche:'Woche',monat:'Monat'}[gruppe],y:'Umsatz in € (brutto)',klick:gruppe==='tag'?i=>oeffne(liste[i]):null});
   };
   document.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{gruppe=b.dataset.g;document.querySelectorAll('[data-g]').forEach(x=>x.classList.toggle('an',x===b));umsatz()});
   $('preis').oninput=umsatz; umsatz();
@@ -110,22 +112,32 @@ fetch('daten.json',{cache:'no-store'}).then(r=>r.json()).then(daten=>{
     return `<td data-k="${i}-${h}" title="${n} ${h} Uhr: Ø ${v.toFixed(1)} Plätze, ${a.length} Slots" style="background:rgb(234 90 26/${v/MAX})">${pct(v)}%</td>`}).join('')+'</tr>').join('')+'</table>';
   $('heat').onclick=e=>{const k=e.target.dataset.k; if(k) $('zelle').textContent=zellen[k].map(x=>`${kurz(x.d)} ${x.z}: ${x.v}/${MAX}`).join(' · ')};
   const je=we=>std.map(h=>pct(avg(basis.filter(d=>(wt(d)>4)===we).flatMap(d=>Object.entries(stand[d]).filter(([z])=>parseInt(z)===h).map(x=>x[1])))));
-  chart('zeiten','line',std.map(h=>h+' Uhr'),[linie('Mo–Fr',je(false),{fill:false,tension:.3}),linie('Sa/So',je(true),{fill:false,tension:.3,borderColor:B,backgroundColor:B})],{max:100,einheit:' %'});
-  chart('wtage','bar',WT,[bar('Auslastung',WT.map((n,i)=>pct(avg(basis.filter(d=>wt(d)===i).map(d=>avg(werte(d)))))))],{max:100,einheit:' %'});
+  chart('zeiten','line',std.map(h=>h+' Uhr'),[linie('Mo–Fr',je(false),{fill:false,tension:.3}),linie('Sa/So',je(true),{fill:false,tension:.3,borderColor:B,backgroundColor:B})],{max:100,einheit:' %',x:'Startzeit (Stunde)',y:'Ø Auslastung in %'});
+  chart('wtage','bar',WT.map((n,i)=>`${n} (${basis.filter(d=>wt(d)===i).length})`),[bar('Auslastung',WT.map((n,i)=>pct(avg(basis.filter(d=>wt(d)===i).map(d=>avg(werte(d)))))))],{max:100,einheit:' %',x:'Wochentag (Anzahl erfasster Tage)',y:'Ø Auslastung in %'});
 
   // Buchungszeitpunkt und Vorlauf
-  const vorher={}, neu={}, vor={};
+  const vorher={}, neu={}, hist={};
   for(const s of offen){
     const t=new Date(s.snapshot).toLocaleDateString('sv-SE',{timeZone:'Europe/Vienna'});
-    for(const [z,x] of Object.entries(s.slots)){const k=s.datum+z; if(k in vorher) neu[t]=(neu[t]||0)+vorher[k]-x.frei; vorher[k]=x.frei}
     const n=Math.round((Date.parse(s.datum)-Date.parse(t))/864e5);
-    if(n<=14) (vor[n]??=[]).push(avg(Object.values(s.slots).map(x=>MAX-x.frei)));
+    for(const [z,q] of Object.entries(s.slots)){
+      const k=s.datum+' '+z;
+      if(k in vorher) neu[t]=(neu[t]||0)+vorher[k]-q.frei;
+      vorher[k]=q.frei;
+      if(s.datum<heute) (hist[k]??={})[n]=MAX-q.frei;  // letzter Stand je Vorlauftag
+    }
   }
-  chart('neu','bar',Object.keys(neu).sort().map(kurz),[bar('Netto neu',Object.keys(neu).sort().map(d=>neu[d]),B)],{einheit:' Plätze'});
-  const tage=Object.keys(vor).map(Number).sort((a,b)=>b-a);
-  chart('vorlauf','line',tage.map(n=>n+' T'),[linie('Auslastung',tage.map(n=>pct(avg(vor[n]))),{tension:.3})],{einheit:' %'});
+  const nt=Object.keys(neu).sort();
+  chart('neu','bar',nt.map(kurz),[bar('Netto neu',nt.map(d=>neu[d]),B)],{einheit:' Plätze',x:'Tag der Buchung',y:'Neu gebuchte Plätze'});
+  const stufen={};
+  for(const [k,h] of Object.entries(hist)){
+    const ende=stand[k.split(' ')[0]][k.split(' ')[1]];
+    for(const [n,v] of Object.entries(h)){const a=(stufen[n]??=[0,0]);a[0]+=v;a[1]+=ende}
+  }
+  const tage=Object.keys(stufen).map(Number).filter(n=>n>=0&&n<=14&&stufen[n][1]).sort((a,b)=>b-a);
+  chart('vorlauf','line',tage,[linie('Schon gebucht',tage.map(n=>Math.round(stufen[n][0]/stufen[n][1]*100)),{tension:.2})],{max:100,einheit:' %',x:'Tage vor dem Termin (0 = am selben Tag)',y:'% des Endstands'});
   const alle=basis.flatMap(werte);
   chart('teile','doughnut',['leer','1–3','4–7','8–11','voll'],[{label:'Slots',data:[[0,0],[1,3],[4,7],[8,11],[12,99]].map(([a,b])=>alle.filter(v=>v>=a&&v<=b).length),backgroundColor:['#888','#22c55e','#eab308',O,'#dc2626']}]);
-  chart('ferien','bar',['Ferien','Schulzeit'],[bar('Auslastung',[true,false].map(f=>pct(avg(basis.filter(d=>FERIEN.some(([a,b])=>d>=a&&d<=b)===f).map(d=>avg(werte(d)))))),[O,B])],{max:100,einheit:' %'});
+  chart('ferien','bar',['Ferien','Schulzeit'].map((n,i)=>`${n} (${basis.filter(d=>FERIEN.some(([a,b])=>d>=a&&d<=b)===!i).length} Tage)`),[bar('Auslastung',[true,false].map(f=>pct(avg(basis.filter(d=>FERIEN.some(([a,b])=>d>=a&&d<=b)===f).map(d=>avg(werte(d)))))),[O,B])],{max:100,einheit:' %',x:'Zeitraum',y:'Ø Auslastung in %'});
 }).catch(e=>$('info').textContent='Fehler: '+e.message);
 </script></html>
