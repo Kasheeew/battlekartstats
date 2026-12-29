@@ -20,7 +20,7 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install -r requirements.txt && playwright install --with-deps chromium
-      - run: python snapshot.py
+      - run: python snapshot.py --tage 30
       - name: Daten speichern
         run: |
           git config user.name "github-actions[bot]"
